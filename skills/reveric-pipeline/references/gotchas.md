@@ -60,3 +60,42 @@
 3. 查枚举值（见 #2）
 4. 查 `deleted_at` 是否被误写非 0
 5. 查 app 是否在改库后没重启（内存态覆盖）
+
+## 8. 留痕类写入（generation_tasks）三要素
+
+generation_tasks 是车床的「加工日志」——300 集长跑时的成本审计与产能分析底账。
+留痕写入必须满足：
+
+1. **status 合法枚举**：`completed` / `running` / `failed`。写成 `succeeded` 会被 app 过滤
+2. **秒级时间戳**（submitted_at / completed_at / created_at / updated_at）
+3. **source_id 必须与 production_clips 实际 id 对齐**：
+   id 规则是 `clip_WY{集号后缀}_{镜号:02d}`（如 EP001 镜 7 = `clip_WY01_07`，
+   EP301 镜 4 = `clip_WY301_04`）。硬编码丢集号 = 记录写了但永远查不到关联
+
+其他要点：
+- 本地镜（FreeVideo）也要留痕：`provider_id='freevideo-local'`，零现金但占 GPU 产能，
+  是产能分析的必要数据（`freevideo_local.py` 已内置）
+- 幂等：id 用「seed/任务号哈希」保证重跑不重复
+
+## 9. app 运行中外部 insert 的感知问题
+
+drift/内存态架构：app 启动时把数据读进内存，**外部改库后 UI 感知不到**（不只是写冲突）。
+表现：数据在库里、SQL 跑得通，但 UI 列表/详情页是旧的。
+
+**纪律：任何外部写库（INSERT/UPDATE/DELETE）之后必须完整重启 app**
+（`pkill -x Reveric && open -a Reveric`）。仅 `open -a` 不够——那只是把已运行的窗口调前台，
+不会重新加载 sqlite。
+
+## 10. 本地空镜幻觉人声（音频穿帮）
+
+FreeVideo 本地引擎给「无台词空镜」幻觉出含糊人声——训练数据污染。
+EP001 镜 9 实例：空镜音轨混入「疼死」「字幕by索兰娅」「謝謝觀看」等
+盗版素材水印语音，成片里像「外语/不是中文」。
+
+**防护**（`final_cut_sb.py` 已内置，norm 阶段自动执行）：
+- 判定：`route=local` 且无 `dialogue` 的镜，音轨 RMS > 2500 视为可疑人声
+- 处理：直接剥音轨（`-an` 重编码），空镜静音与前后镜衔接最安全
+- 阈值保守宁错杀：空镜无声损失为零，幻觉人声是硬穿帮
+
+**验证手段**：`faster_whisper`（miniforge 已装）对成片可疑时段转写，
+出现与台词无关的文本即幻觉音。 QC 流程建议对本地镜音轨抽检转写。
