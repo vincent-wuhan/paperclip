@@ -145,3 +145,11 @@ per-agent 覆盖存在 `agents.provider_id/model`（按 slug 定位，`mode='cou
 
 `token-yuemin`（token.yueming.xin 网关，anthropic 型）已启用并补 flash 模型。
 缺省回退：成员无专属配置时跟会话模型（mode_run_resources.dart:264）。
+
+## 挂载与触发（2026-12-09 桥1）
+
+- 本 skill 软链在 `~/.claude/skills/reveric-pipeline`（3100 实例的 skill 扫描目录，
+  与 bb-video 同源）。单一来源：改 paperclip/skills/ 即生效，两处始终一致。
+- agent 派单触发：bb-video issue 的剧本段任务描述中包含「按 reveric-pipeline skill 落库」时，
+  agent 在 harness 会话中加载本 skill，调用 `短剧产线/tools/reveric.py` 子命令执行。
+- 首次端到端实跑：EP004 开单时验证。
