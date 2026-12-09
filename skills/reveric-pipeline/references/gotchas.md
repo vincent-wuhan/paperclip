@@ -99,3 +99,12 @@ EP001 镜 9 实例：空镜音轨混入「疼死」「字幕by索兰娅」「謝
 
 **验证手段**：`faster_whisper`（miniforge 已装）对成片可疑时段转写，
 出现与台词无关的文本即幻觉音。 QC 流程建议对本地镜音轨抽检转写。
+
+## 11. generation_tasks.request_json 必须 app 契约（2026-12-09 重大事故）
+
+**症状**：「场次保存失败。本地草稿仍在」+ 日志刷 `Unsupported generation request`。
+**根因**：留痕脚本写自由格式 request_json → app drift 层逐行 fromJson 崩 → 保存场次触发 watcher
+重读该表被带崩。67 条不合规行致 app 功能性瘫痪。
+**契约**：`{"version":1,"kind":"video","request":{version:1,model_id,prompt,mode,resolution,ratio,duration_seconds,...}}`
+原始留痕放旁支键 `pipeline_meta`（app 忽略未知键）。产线两脚本模板已修（gen_apiz/freevideo_local）。
+**教训**：往 app 的表写数据前，必须先查该表的 fromJson/toJson 契约——「能 INSERT」≠「app 能读」。
