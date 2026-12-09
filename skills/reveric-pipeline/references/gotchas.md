@@ -108,3 +108,15 @@ EP001 镜 9 实例：空镜音轨混入「疼死」「字幕by索兰娅」「謝
 **契约**：`{"version":1,"kind":"video","request":{version:1,model_id,prompt,mode,resolution,ratio,duration_seconds,...}}`
 原始留痕放旁支键 `pipeline_meta`（app 忽略未知键）。产线两脚本模板已修（gen_apiz/freevideo_local）。
 **教训**：往 app 的表写数据前，必须先查该表的 fromJson/toJson 契约——「能 INSERT」≠「app 能读」。
+
+## 12. 剧本元素契约：dialogue 前必有 character 行（2026-12-09 第二次保存崩溃）
+
+**症状**：「场次保存失败」+ `dialogue_character_required`。
+**契约**（ScreenplayDocument.validate）：
+- 每场首元素必须 `scene_heading`
+- `dialogue`/`parenthetical` 前必须有同场 `character` 行（action 等其他类型会重置）
+- **`dialogue.character_id` 必须 NULL**——说话人由前面的 character 行表达
+- CHECK：heading 要 time_label 非空等；非 heading 三列 NULL；character 要 character_id 非空
+
+**模板**：`scene_heading → action → character(cha_id) → dialogue(NULL, 台词)`。
+EP001 六条已补 character 行修复。写剧本元素回填脚本时按此模板组装。
