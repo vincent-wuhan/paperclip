@@ -129,3 +129,19 @@ reveric.py sync → reveric.py staging → reveric.py timeline → reveric.py au
 - 双写纪律：每个创作决策同时落在产线仓（文件）与 Reveric（库），两边一致可校验
   （`audit` 即校验器）
 - 不为 Reveric 写 API/插件——工作台层耦合被 reveric.py 单文件隔离，抽离成本 = 重写一个文件
+
+## 圆桌模型路由（2026-12-09 配置）
+
+per-agent 覆盖存在 `agents.provider_id/model`（按 slug 定位，`mode='council'` 的 6 成员；id 是 UUID，别拿 slug 当 id 更新）：
+
+| 成员 | provider / model | 分账理由 |
+|---|---|---|
+| 剧情架构师 plot_architect | minimax / MiniMax-M3 | 结构伏笔高潮设计，重推理低频 |
+| 世界观构建师 world_builder | minimax / MiniMax-M3 | 规则自洽需深推 |
+| 主题守护者 theme_guardian | token-yuemin / glm-5.3 | 网关订阅池零边际 |
+| 角色分析师 character_analyst | token-yuemin / glm-5.3 | 同上 |
+| 叙事节奏师 pacing_expert | token-yuemin / glm-5.3-flash | **每集每版必跑**，快模型 |
+| 冲突设计师 conflict_designer | token-yuemin / glm-5.3-flash | 同上 |
+
+`token-yuemin`（token.yueming.xin 网关，anthropic 型）已启用并补 flash 模型。
+缺省回退：成员无专属配置时跟会话模型（mode_run_resources.dart:264）。
