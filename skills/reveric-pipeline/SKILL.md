@@ -92,3 +92,40 @@ generation_tasks 留痕，全部以 Reveric 为**系统记录（source of truth�
   ——两者自动调 `ops_hook.py` 做成本回流（bb-video 台账）
 - 终剪/字幕/QC：`final_cut_sb.py` / `subtitles.py` / `review_qc.py`
 - 详见产线仓 `短剧产线/README.md` 与 `短剧产线/docs_reveric_gotchas.md`
+
+## 统一入口：reveric.py（六脚本收编）
+
+散装脚本已收编为统一入口 `短剧产线/tools/reveric.py`，按创作流程排列：
+
+```bash
+~/miniforge3/bin/python3 tools/reveric.py <子命令> [参数]
+```
+
+| 子命令 | 用途 | 说明 |
+|---|---|---|
+| `audit --episode N` | **全链完整性审计** | scenes/elements/节拍挂接/clips 挂资产/每镜留痕数/版本链/时间线/画布回指，一次全覆盖 |
+| `sync` | 生成产物同步 | 透传 sync_assets_to_reveric.py（assets sha 幂等 + clips 挂接） |
+| `staging` | 粗剪版本链 | 透传 staging_sync.py（自动附带 QC 报告与中英字幕） |
+| `timeline` | 时间线导入 | 透传 timeline_import.py（video_editings，revision 自增） |
+| `export` | 反向导出 | 透传 storyboard_export.py（Reveric 为源头 → storyboard.json） |
+| `canvas` / `scenes` / `seed` | 画布/场次化/建库 | EP001 特化脚本（一次性） |
+
+透传参数时用 `--` 分隔：`reveric.py sync -- --storyboard <path> --final <mp4>`
+
+**每集标准收尾顺序**：
+```
+final_cut_sb → subtitles.py → review_qc.py →
+reveric.py sync → reveric.py staging → reveric.py timeline → reveric.py audit --episode N
+```
+`audit` 是最后一道：每镜留痕数、节拍挂接、画布回指全覆盖，缺什么一眼可见。
+
+## 抽离性约束（双写镜像架构）
+
+**裁定（2026-12-08）**：Reveric 是**工作台**（可视化+人工精修），产线仓是**镜像真相源**
+（storyboard.json / refs.json / 各版 mp4 / FORESHADOW.md / 分集大纲）。
+
+- 所有 Reveric 操作能力收编在本 skill + `reveric.py`，**schema 细节不外泄到调用方**——
+  换平台时只重写 reveric.py 与实现模块，skill 纪律与产线镜像数据原样保留
+- 双写纪律：每个创作决策同时落在产线仓（文件）与 Reveric（库），两边一致可校验
+  （`audit` 即校验器）
+- 不为 Reveric 写 API/插件——工作台层耦合被 reveric.py 单文件隔离，抽离成本 = 重写一个文件
