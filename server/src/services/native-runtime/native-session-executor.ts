@@ -925,6 +925,14 @@ const NATIVE_PROVIDER_HOST_ENV_KEYS = [
   "TMPDIR",
   "TEMP",
   "TMP",
+  // Tool-locator paths a desktop shell sets for the server process. They carry
+  // no credentials, and an agent that configures any env at all would otherwise
+  // lose them: the skill then falls back to a developer-machine default such as
+  // ~/.claude/skills/<name> and fails on a clean install. Absent values are
+  // skipped below, so non-desktop deployments are unaffected.
+  "BB_VIDEO_HOME",
+  "BB_VIDEO_PYTHON",
+  "CHROME_PATH",
   "CODEX_HOME",
   "CLAUDE_CONFIG_DIR",
   "XDG_CONFIG_HOME",

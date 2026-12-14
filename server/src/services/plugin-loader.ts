@@ -123,6 +123,22 @@ const K8S_IN_CLUSTER_ENV_PASSTHROUGH = [
 ];
 
 /**
+ * Tool-locator paths a desktop shell exports for the server process (where a
+ * bundled toolchain, its ffmpeg and its Python live). They carry no credentials
+ * and are visible to every plugin worker regardless of capability: a management
+ * plugin has to probe the same paths its agents will resolve, or its environment
+ * check reports a developer-machine default and a clean install shows green
+ * while every run fails. Must stay in sync with the agent-side allowlist
+ * (NATIVE_PROVIDER_HOST_ENV_KEYS in native-session-executor.ts) so that the
+ * plugin probes exactly what the agent gets. Unset values are skipped below.
+ */
+const TOOL_LOCATOR_ENV_PASSTHROUGH = [
+  "BB_VIDEO_HOME",
+  "BB_VIDEO_PYTHON",
+  "CHROME_PATH",
+];
+
+/**
  * Each first-party sandbox provider's documented credential fallback env
  * var. Environment rows may omit `config.apiKey` (managed/platform-
  * provisioned rows always do — see `managed-environments.ts`), in which
@@ -170,6 +186,12 @@ export function buildPluginWorkerEnv(input: {
     PAPERCLIP_DEPLOYMENT_MODE: input.instanceInfo.deploymentMode ?? "",
     PAPERCLIP_DEPLOYMENT_EXPOSURE: input.instanceInfo.deploymentExposure ?? "",
   };
+  // Tool-locator paths are not capabilities and not credentials: every worker
+  // sees them (the tables below the driver gate stay restricted).
+  for (const key of TOOL_LOCATOR_ENV_PASSTHROUGH) {
+    const value = processEnv[key];
+    if (value && value.trim().length > 0) env[key] = value;
+  }
   for (const key of input.grantedEnvVars ?? []) {
     const value = processEnv[key];
     if (value && value.trim().length > 0) env[key] = value;

@@ -202,6 +202,57 @@ describe("buildPluginWorkerEnv", () => {
     });
   });
 
+  it("passes tool-locator paths to every worker, whatever its capabilities", () => {
+    // A desktop shell exports these for the server only. A management plugin must
+    // probe the same toolchain its agents resolve, or a clean install reports a
+    // developer-machine default.
+    for (const capabilities of [[], ["ui.sidebar.register"], ["environment.drivers.register"]]) {
+      const env = buildPluginWorkerEnv({
+        manifest: { capabilities },
+        instanceInfo,
+        processEnv: {
+          BB_VIDEO_HOME: "/data/bbvideo/toolchain",
+          BB_VIDEO_PYTHON: "python3",
+          CHROME_PATH: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          DATABASE_URL: "postgres://host",
+        },
+      });
+      expect(env).toEqual({
+        PAPERCLIP_DEPLOYMENT_MODE: "authenticated",
+        PAPERCLIP_DEPLOYMENT_EXPOSURE: "public",
+        BB_VIDEO_HOME: "/data/bbvideo/toolchain",
+        BB_VIDEO_PYTHON: "python3",
+        CHROME_PATH: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      });
+    }
+  });
+
+  it("omits tool-locator paths that are unset or blank", () => {
+    const env = buildPluginWorkerEnv({
+      manifest: { capabilities: [] },
+      instanceInfo,
+      processEnv: { BB_VIDEO_HOME: "  ", CHROME_PATH: "" },
+    });
+    expect(env).toEqual({
+      PAPERCLIP_DEPLOYMENT_MODE: "authenticated",
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: "public",
+    });
+    expect(Object.keys(env)).not.toContain("BB_VIDEO_HOME");
+  });
+
+  it("still withholds credential passthrough from non-environment plugins when tool paths are present", () => {
+    const env = buildPluginWorkerEnv({
+      manifest: { capabilities: ["ui.sidebar.register"] },
+      instanceInfo,
+      processEnv: { BB_VIDEO_HOME: "/data/bbvideo/toolchain", OPENAI_API_KEY: "openai-token" },
+    });
+    expect(env).toEqual({
+      PAPERCLIP_DEPLOYMENT_MODE: "authenticated",
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: "public",
+      BB_VIDEO_HOME: "/data/bbvideo/toolchain",
+    });
+  });
+
   it("does not pass provider keys to non-environment plugins", () => {
     const env = buildPluginWorkerEnv({
       manifest: { capabilities: ["ui.sidebar.register"] },

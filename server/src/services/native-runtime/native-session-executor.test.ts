@@ -4267,6 +4267,37 @@ describe("native provider bootstrap environment", () => {
     });
   });
 
+  it("passes tool-locator paths through to an agent that configures its own env", () => {
+    // A desktop shell exports these for the server process only. An agent with
+    // configured env must still see them, or the managed skill resolves its
+    // toolchain against a developer-machine default.
+    expect(
+      buildNativeProviderEnvironment(
+        { ANTHROPIC_MODEL: "m2" },
+        {
+          PATH: "/usr/bin",
+          BB_VIDEO_HOME: "/data/bbvideo/toolchain",
+          BB_VIDEO_PYTHON: "python3",
+          CHROME_PATH: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          DATABASE_URL: "must-not-leak",
+        },
+      ),
+    ).toEqual({
+      PATH: "/usr/bin",
+      BB_VIDEO_HOME: "/data/bbvideo/toolchain",
+      BB_VIDEO_PYTHON: "python3",
+      CHROME_PATH: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      ANTHROPIC_MODEL: "m2",
+    });
+  });
+
+  it("omits tool-locator paths when the host does not set them", () => {
+    expect(buildNativeProviderEnvironment({ A: "1" }, { HOME: "/Users/runner" })).toEqual({
+      HOME: "/Users/runner",
+      A: "1",
+    });
+  });
+
   it("lets explicitly configured agent env override host defaults", () => {
     expect(
       buildNativeProviderEnvironment(
