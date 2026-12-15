@@ -134,6 +134,15 @@ export function createSanitizedAcpxSpawnInput(
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "NODE_EXTRA_CA_CERTS",
+    // Tool-locator paths a desktop shell exports for the server process (where
+    // its bundled toolchain, ffmpeg and Python live). Same class as the
+    // certificate and proxy variables around them. This list and the daemon's
+    // own base list (acpx_sidecar_transport.rs, start_for_agent) are the two
+    // hops a host variable has to clear to reach an agent; a name missing from
+    // either one is dropped there.
+    "BB_VIDEO_HOME",
+    "BB_VIDEO_PYTHON",
+    "CHROME_PATH",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "NO_PROXY",

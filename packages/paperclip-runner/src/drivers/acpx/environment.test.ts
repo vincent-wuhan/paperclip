@@ -64,6 +64,23 @@ describe("ACPX launch environment", () => {
     expect(createSanitizedAcpxSpawnInput({ MCP_TOOL_TIMEOUT: "120000" }, "claude").env.MCP_TOOL_TIMEOUT).toBe("120000");
     expect(createSanitizedAcpxSpawnInput({ MCP_TOOL_TIMEOUT: "120000" }, "codex").env).not.toHaveProperty("MCP_TOOL_TIMEOUT");
   });
+  it("passes tool-locator paths to the daemon when the host sets them, and nothing else from the host", () => {
+    // A desktop shell exports where its bundled toolchain lives. The daemon
+    // re-filters for the sidecar (acpx_sidecar_transport.rs); a name dropped
+    // here is already gone by then, whatever that list says.
+    const paths = {
+      BB_VIDEO_HOME: "/data/bbvideo/toolchain",
+      BB_VIDEO_PYTHON: "python3",
+      CHROME_PATH: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    };
+    for (const agent of ["claude", "codex"] as const) {
+      const launch = createSanitizedAcpxSpawnInput({ ...paths, HOST_SECRET: "unbound-secret" }, agent);
+      expect(launch.env).toMatchObject(paths);
+      expect(launch.env).not.toHaveProperty("HOST_SECRET");
+    }
+    // Not set by the host: nothing is passed through, so other deployments are unchanged.
+    expect(createSanitizedAcpxSpawnInput({ HOST_SECRET: "unbound-secret" }, "claude").env).not.toHaveProperty("BB_VIDEO_HOME");
+  });
 
   it("excludes general IAM from the Pi sidecar and launch, including selected task values", () => {
     const iam = { AWS_ACCESS_KEY_ID: "general-key", AWS_SECRET_ACCESS_KEY: "general-secret", AWS_SESSION_TOKEN: "general-session" };
