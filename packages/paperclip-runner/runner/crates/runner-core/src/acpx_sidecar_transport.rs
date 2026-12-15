@@ -236,6 +236,17 @@ impl AcpxSidecarTransport {
             "SSL_CERT_FILE",
             "SSL_CERT_DIR",
             "NODE_EXTRA_CA_CERTS",
+            // Tool-locator paths a desktop shell exports for the server process
+            // (where its bundled toolchain, ffmpeg and Python live). Same class
+            // as the certificate and proxy variables around them: not
+            // credentials, not task configuration, and only meaningful when the
+            // host set them. A configured agent does not inherit the server
+            // environment, so without this row its skill falls back to a
+            // developer-machine default and fails on a clean install. Unset on
+            // other deployments, where nothing is passed through.
+            "BB_VIDEO_HOME",
+            "BB_VIDEO_PYTHON",
+            "CHROME_PATH",
             "HTTP_PROXY",
             "HTTPS_PROXY",
             "NO_PROXY",
@@ -1137,6 +1148,155 @@ mod tests {
             .unwrap()
             .expect("sidecar did not report its environment");
         assert_eq!(line, "/managed/.bashrc|/managed|/managed|/managed||");
+    }
+
+    /// Whether this is the child copy of a tool-locator test, which runs with a
+    /// clean environment and performs the assertion.
+    fn is_tool_locator_child() -> bool {
+        std::env::var_os("PAPERCLIP_TEST_TOOL_LOCATOR_CHILD").is_some()
+    }
+
+    /// Child only: start a throwaway sidecar (`/bin/sh` asked to print five
+    /// variables of its own environment) and return the line it prints. Asserting
+    /// on what the process really received, rather than on the contents of a
+    /// list, is the point of these tests.
+    fn sidecar_environment_line(agent: &str, shell: &str) -> String {
+        let config = AcpxSidecarTransportConfig {
+            command: PathBuf::from("/bin/sh"),
+            args: vec!["-c".into(), shell.into()],
+            verified_launch: None,
+            request_timeout: Duration::from_secs(1),
+            shutdown_grace: Duration::from_millis(100),
+        };
+        let mut transport = AcpxSidecarTransport::start_for_agent(&config, agent).unwrap();
+        transport
+            .receive_stdout_line(Duration::from_secs(2), "tool-locator test")
+            .unwrap()
+            .expect("sidecar did not report its environment")
+    }
+
+    // A configured agent does not inherit the server environment. The shell of
+    // a desktop build exports where its bundled toolchain lives, and the
+    // agent's skill reads it to find its scripts. Without this row the skill
+    // falls back to a developer-machine path and fails on a clean install.
+    //
+    // Two-stage, like managed_claude_helpers_reach_the_sidecar above: the
+    // parent re-runs the test in a child copy of the binary with exactly the
+    // environment below, so the machine running the suite can neither supply
+    // nor hide a variable; the child asserts.
+    #[test]
+    #[cfg(unix)]
+    fn tool_locator_paths_reach_the_sidecar_when_the_host_sets_them() {
+        const CHILD: &str = "PAPERCLIP_TEST_TOOL_LOCATOR_CHILD";
+        if !is_tool_locator_child() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "acpx_sidecar_transport::tests::tool_locator_paths_reach_the_sidecar_when_the_host_sets_them",
+                ])
+                .env_clear()
+                .env(CHILD, "1")
+                .env("PATH", "/usr/bin:/bin")
+                .env("BB_VIDEO_HOME", "/data/bbvideo/toolchain")
+                .env("BB_VIDEO_PYTHON", "python3")
+                .env(
+                    "CHROME_PATH",
+                    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                )
+                // Set in the parent, deliberately not on the pass-through row:
+                // must not reach the sidecar.
+                .env("PAPERCLIP_TEST_TOOL_LOCATOR_UNRELATED", "/not/selected")
+                .env("HOST_SECRET", "unbound-secret")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let line = sidecar_environment_line(
+            "claude",
+            "printf '%s|%s|%s|%s|%s\\n' \"$BB_VIDEO_HOME\" \"$BB_VIDEO_PYTHON\" \"$CHROME_PATH\" \"$PAPERCLIP_TEST_TOOL_LOCATOR_UNRELATED\" \"$HOST_SECRET\"",
+        );
+        assert_eq!(
+            line,
+            "/data/bbvideo/toolchain|python3|/Applications/Google Chrome.app/Contents/MacOS/Google Chrome||"
+        );
+    }
+
+    // Nothing is passed through when the host did not set them, so a deployment
+    // without a bundled toolchain sees no change.
+    #[test]
+    #[cfg(unix)]
+    fn tool_locator_paths_are_absent_when_the_host_does_not_set_them() {
+        const CHILD: &str = "PAPERCLIP_TEST_TOOL_LOCATOR_CHILD";
+        if !is_tool_locator_child() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "acpx_sidecar_transport::tests::tool_locator_paths_are_absent_when_the_host_does_not_set_them",
+                ])
+                .env_clear()
+                .env(CHILD, "1")
+                .env("PATH", "/usr/bin:/bin")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let line = sidecar_environment_line(
+            "claude",
+            "printf '%s|%s|%s\\n' \"$BB_VIDEO_HOME\" \"$BB_VIDEO_PYTHON\" \"$CHROME_PATH\"",
+        );
+        assert_eq!(line, "||");
+    }
+
+    // The row is not Claude-specific: any provider profile launched through
+    // this transport gets the same locator paths.
+    #[test]
+    #[cfg(unix)]
+    fn tool_locator_paths_reach_every_agent_profile() {
+        const CHILD: &str = "PAPERCLIP_TEST_TOOL_LOCATOR_PROFILE_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "acpx_sidecar_transport::tests::tool_locator_paths_reach_every_agent_profile",
+                ])
+                .env_clear()
+                .env(CHILD, "1")
+                .env("PATH", "/usr/bin:/bin")
+                .env("BB_VIDEO_HOME", "/data/bbvideo/toolchain")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
+        for agent in ["claude", "codex"] {
+            let config = AcpxSidecarTransportConfig {
+                command: PathBuf::from("/bin/sh"),
+                args: vec!["-c".into(), "printf '%s' \"$BB_VIDEO_HOME\"".into()],
+                verified_launch: None,
+                request_timeout: Duration::from_secs(1),
+                shutdown_grace: Duration::from_millis(100),
+            };
+            let mut transport = AcpxSidecarTransport::start_for_agent(&config, agent).unwrap();
+            let line = transport
+                .receive_stdout_line(Duration::from_secs(2), "tool-locator profile test")
+                .unwrap()
+                .expect("sidecar did not report its environment");
+            assert_eq!(line, "/data/bbvideo/toolchain", "agent profile {agent}");
+        }
     }
 
     #[test]
