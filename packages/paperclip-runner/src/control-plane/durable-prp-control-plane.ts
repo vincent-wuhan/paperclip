@@ -4221,6 +4221,21 @@ const runnerPlatformEnvironmentKeys = [
   "ALL_PROXY",
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
+  // Tool-locator paths a desktop shell exports for the server process (where
+  // its bundled toolchain, ffmpeg and Python live). Same class as the proxy
+  // and certificate variables around them: not credentials, not task
+  // configuration, and nothing crosses when the host did not set them.
+  //
+  // A host variable has to clear three lists to reach an agent, and this is
+  // the first: server -> daemon here, daemon -> sidecar in the daemon's own
+  // base list (acpx_sidecar_transport.rs, start_for_agent), and the TypeScript
+  // launch allowlist the daemon applies (drivers/acpx/environment.ts). A name
+  // missing from any one of them is dropped at that hop. Found by tracing the
+  // environment of each process during a live run: the server had the value,
+  // the daemon did not.
+  "BB_VIDEO_HOME",
+  "BB_VIDEO_PYTHON",
+  "CHROME_PATH",
   "RUST_BACKTRACE",
 ] as const;
 

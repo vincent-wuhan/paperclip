@@ -1847,6 +1847,52 @@ it("preserves only bounded GitHub credential projection at the runner spawn boun
   expect(launches[0]!.environment.DATABASE_URL).toBeUndefined();
 });
 
+it("passes tool-locator paths from the host environment to the runner spawn boundary", () => {
+  // A desktop shell exports where its bundled toolchain lives; the agent's
+  // skill reads it to find its scripts. The daemon only forwards to its sidecar
+  // what it holds itself, so this is the first of three lists such a name has
+  // to clear. Traced on a live run before this row existed: the server had
+  // the value, the daemon did not.
+  const launches: RunnerProcessLaunchSpec[] = [];
+  const launcher = (spec: RunnerProcessLaunchSpec) => {
+    launches.push(spec);
+    return {
+      child: { pid: 42, exitCode: null, signalCode: null, kill: () => true },
+      completion: Promise.resolve({ code: 0, signal: null, stdout: "", stderr: "" }),
+    };
+  };
+  const base = {
+    connection: { mode: "connect" as const, connectUrl: "ws://127.0.0.1:43127" },
+    stateDirectory: "/tmp/paperclip-runner-test",
+    identity,
+    ticket: "bootstrap-ticket",
+    maxOutboxBytes: 256 * 1024,
+    p0ReserveBytes: 64 * 1024,
+    runnerVersion: expectedRunnerVersion,
+    runnerDigest: expectedRunnerDigest,
+    processLauncher: launcher,
+  };
+  const paths = {
+    BB_VIDEO_HOME: "/data/bbvideo/toolchain",
+    BB_VIDEO_PYTHON: "python3",
+    CHROME_PATH: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  };
+
+  // Set by the host: reach the spawn boundary; an unrelated host variable does not.
+  spawnRunner({ ...base, environment: { PATH: "/bin", ...paths, HOST_SECRET: "must-not-cross" } });
+  expect(launches).toHaveLength(1);
+  expect(launches[0]!.environment).toMatchObject(paths);
+  expect(launches[0]!.environment.HOST_SECRET).toBeUndefined();
+
+  // Not set by the host: nothing is passed through, so other deployments are unchanged.
+  launches.length = 0;
+  spawnRunner({ ...base, environment: { PATH: "/bin" } });
+  expect(launches).toHaveLength(1);
+  expect(launches[0]!.environment).not.toHaveProperty("BB_VIDEO_HOME");
+  expect(launches[0]!.environment).not.toHaveProperty("BB_VIDEO_PYTHON");
+  expect(launches[0]!.environment).not.toHaveProperty("CHROME_PATH");
+});
+
 it("passes structured inputs to an external owner and preserves its replacement veto", () => {
   const process = { child: { exitCode: null, signalCode: null, kill: () => true },
     completion: Promise.resolve({ code: 0, signal: null, stdout: "", stderr: "" }), restart: null };
