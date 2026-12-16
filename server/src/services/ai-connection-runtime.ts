@@ -169,8 +169,25 @@ done`,
       );
     return;
   }
-  let directory =
-    typeof config.cwd === "string" ? path.resolve(config.cwd) : process.cwd();
+  // Only walk the directories when a working directory is known.
+  //
+  // The walk answers "does THIS agent's project carry its own auth settings",
+  // so it is only meaningful from the directory the agent will run in. Falling
+  // back to the server process's cwd answers a different question: on a desktop
+  // build that is inside the app bundle, and walking up from it passes through
+  // the user's home directory, where ~/.claude/settings.json holds the user's
+  // own Claude Code credentials. Any developer who uses Claude Code on the
+  // machine could then never adopt a managed connection ("Project
+  // authentication settings conflict with the selected AI connection").
+  //
+  // Callers without a working directory are not left unchecked: run-time
+  // preparation runs before the execution workspace exists, and the heartbeat
+  // re-runs this check from the realized workspace (with the execution target)
+  // before anything starts. The caller that merely connects and tests a saved
+  // connection passes the adapter's configured cwd. Neither is served by a
+  // guess.
+  if (typeof config.cwd !== "string" || config.cwd.trim().length === 0) return;
+  let directory = path.resolve(config.cwd);
   for (;;) {
     for (const relative of files) {
       try {
