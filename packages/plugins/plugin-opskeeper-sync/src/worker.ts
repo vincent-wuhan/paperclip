@@ -119,7 +119,12 @@ const plugin: PaperclipPlugin = definePlugin({
 
     ctx.data.register("opskeeper-incidents", async (params) => {
       const companyId = requireCompanyId(params.companyId);
-      return await readConfiguredMirror(ctx, companyId);
+      const config = await readConfig(ctx, companyId);
+      const mirror = await readMirror(ctx, companyId, config.staleAfterMs);
+      // The UI needs the configured OpsKeeper origin to build incident deep
+      // links when a mirrored record does not carry its own `opskeeperUrl`.
+      // This is read-only context and is not persisted into plugin state.
+      return { ...mirror, sourceBaseUrl: config.opskeeperBaseUrl };
     });
 
     ctx.actions.register("opskeeper-resync", async (params) => {
