@@ -188,7 +188,17 @@ done`,
   // guess.
   if (typeof config.cwd !== "string" || config.cwd.trim().length === 0) return;
   let directory = path.resolve(config.cwd);
+  // The user's home directory is global-scope configuration (their own Claude Code /
+  // Codex setup), not this project's auth. Walking into it made every desktop run fail
+  // for anyone who uses Claude Code on the machine ("Project authentication conflicts
+  // with this agent's managed AI connection", 2026-12-24 ticket-01 real-user-path run):
+  // isolated workspaces live under ~/Library, so the upward walk always reaches ~.
+  // The walk therefore stops before the home directory. Project-level settings files
+  // inside the workspace tree itself are still checked; a genuine project that sits
+  // directly in ~ loses only the home-level check, which answered a global question.
+  const homeDirectory = path.resolve(os.homedir());
   for (;;) {
+    if (directory === homeDirectory) break;
     for (const relative of files) {
       try {
         const content = await readFile(path.join(directory, relative), "utf8");
